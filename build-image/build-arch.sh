@@ -1,5 +1,5 @@
 #!/bin/bash
-# requirements: parted losetup mkfs.ext4 bsdtar xz (and qemu-aarch64-static + binfmt_misc on non-aarch64 hosts)
+# requirements: parted losetup mkfs.ext4 bsdtar zstd (and qemu-aarch64-static + binfmt_misc on non-aarch64 hosts)
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -239,9 +239,8 @@ func_release() {
 	fi
 
 	func_generate "${rootfs}" "${linuxpkg}" "${firmwarepkg}" "${ubootpkg}" "${imgname_new}"
-	echo "new image file: ${imgname_new}"
-
-	xz -f -T0 -v "${output}/${imgname_new}"
+	zstd -f -T0 --rm -9 "${output}/${imgname_new}"
+	echo "new image file: ${imgname_new}.zst"
 }
 
 usage() {

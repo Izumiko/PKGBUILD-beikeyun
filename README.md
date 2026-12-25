@@ -35,10 +35,10 @@ $ _branch=current makepkg -Cf
 
 ### Build disk image
 
-Supports both `aarch64` and `x86_64` hosts (`parted`, `losetup`, `mkfs.ext4`, `bsdtar`, `xz`, plus `qemu-aarch64-static` + `binfmt_misc` on non-aarch64 hosts):
+Supports both `aarch64` and `x86_64` hosts (`parted`, `losetup`, `mkfs.ext4`, `bsdtar`, `zstd`, plus `qemu-aarch64-static` + `binfmt_misc` on non-aarch64 hosts):
 
 ```shell
 # ./build-image/build-arch.sh release <ArchLinuxARM-aarch64-latest.tar.gz> <linuxpkg> <firmwarepkg> <ubootpkg>
 ```
 
-Output `.img.xz` is written to `build-image/output/`. You can override image size in MiB via `ROOTSIZE` (default `2048`).
+Output `.img.zst` is written to `build-image/output/`. You can override image size in MiB via `ROOTSIZE` (default `2048`).
