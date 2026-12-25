@@ -13,11 +13,9 @@ provides=("uboot-beikeyun-p1=${pkgver}")
 conflicts=('uboot-rock64' 'linux-uboot-beikeyun-p1' 'uboot-beikeyun-p1')
 install=${pkgname}.install
 backup=('boot/extlinux/extlinux.conf')
-source=('linux-uboot-beikeyun-p1-current.install'
-        'extlinux.conf'
+source=('extlinux.conf'
         "https://github.com/Izumiko/uboot-beikeyun/releases/download/v${pkgver}/uboot-v${pkgver}.tar.gz")
-sha256sums=('d29d9d91d1654e268d26cea88ee2b40ebfea31d6a693db6b586a7b2ee47437ca'
-            'd186886b6de18ec2b0083888e437291a082b5ff3c409f81ee3f204e71a153f5b'
+sha256sums=('a79c4b6dd3331949347f5243e0b6efee06f664e288ee89d7a021167268c01e8c'
             '1bc3ceeb3d92586967a756b1e0bcf33c8531a2a3fb34838d2bdba34e5cf8e544')
 
 package() {

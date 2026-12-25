@@ -15,14 +15,10 @@ run_as_builder() {
 build_pkg() {
 	local pkg_dir="$1"
 	local label="$2"
-	local update_sums="${3:-0}"
 
 	echo "Building ${label}..."
 	(
 		cd "${ROOT}/${pkg_dir}"
-		if [[ "${update_sums}" -eq 1 ]]; then
-			run_as_builder updpkgsums
-		fi
 		run_as_builder makepkg -Ccf
 
 		shopt -s nullglob
@@ -44,6 +40,6 @@ if [[ "${EUID}" -eq 0 ]]; then
 		"${ROOT}/linux-uboot-beikeyun-p1"
 fi
 
-build_pkg "linux-aarch64-beikeyun-p1" "Linux image" 1
-build_pkg "linux-firmware-armbian" "Linux Firmware" 0
-build_pkg "linux-uboot-beikeyun-p1" "U-Boot" 0
+build_pkg "linux-aarch64-beikeyun-p1" "Linux image"
+build_pkg "linux-firmware-armbian" "Linux Firmware"
+build_pkg "linux-uboot-beikeyun-p1" "U-Boot"

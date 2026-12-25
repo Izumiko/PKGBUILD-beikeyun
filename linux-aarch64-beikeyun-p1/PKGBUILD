@@ -1,13 +1,10 @@
 # AArch64 multi-platform
 # PKGBUILD Maintainer: Izumiko <yosoro@outlook.com>
 
-_mirror="https://mirrors.tuna.tsinghua.edu.cn/armbian"
-#_mirror="https://beta.armbian.com"
+_mirror="${_mirror:-https://mirrors.tuna.tsinghua.edu.cn/armbian}"
+_branch="${_branch:-edge}"
 
-# _branch="current"
-_branch="edge"
-
-pkgname=linux-aarch64-${_branch}-beikeyun-p1
+pkgname="linux-aarch64-${_branch}-beikeyun-p1"
 pkgver=7.3.10_26.11.10
 pkgrel=1
 pkgdesc="The Linux Kernel and modules - AArch64 for Beikeyun P1. This package will fetch a Debian built kernel from armbian."
@@ -22,7 +19,7 @@ provides=("linux=${pkgver}" "linux-aarch64=${pkgver}")
 conflicts=('linux' 'linux-aarch64' 'linux-aarch64-rc' 'linux-aarch64-beikeyun-p1')
 replaces=('linux-armv8')
 backup=("etc/mkinitcpio.d/${pkgname}.preset" "boot/rk3328-beikeyun.dtb")
-install=${pkgname}.install
+install=linux-aarch64-beikeyun-p1.install
 
 source=('rk3328-beikeyun-1200mhz.dtb'
         'rk3328-beikeyun-1296mhz.dtb'
@@ -30,91 +27,122 @@ source=('rk3328-beikeyun-1200mhz.dtb'
         'rk3328-beikeyun-1512mhz.dtb'
         'linux-aarch64.preset'
         '60-linux-aarch64.hook'
-        '90-linux-aarch64.hook'
-        "linux-aarch64-${_branch}-beikeyun-p1.install")
+        '90-linux-aarch64.hook')
 sha256sums=('de527f0486a147bd31d5728a75942a1bbf099c5531826c96537638ae970f5ba0'
             'e98e941a85833357c8bbd80ce6bf29304e89927e7f077af574c46efad91c5003'
             'f356ae43771cb6732b71d19a94e9fcebefc722bbccb8c47e781e9c6f653f0c77'
             '57e95355a4a482345c8c9eba72151a7c8f84e74cdad1bb79432ca7cdafad626c'
             '687794769ceffd26c1f6505d3ae209cf5ad7a43a8439fa131d388293fada6a8b'
             'b5ca41cf346f648592ab057c1485b625fe9d947ac3a36a472f498a34fe3040d8'
-            '9d502526f4ce65ddb7efde85309d37593aa2c825aa9d630c676d4c4884a6d25b'
-            'e5dd15ca2a9fa64c8ec92b95f8d28772722c5aab1de049b378a6f28a0eb6deff')
-
+            '9d502526f4ce65ddb7efde85309d37593aa2c825aa9d630c676d4c4884a6d25b')
 
 prepare() {
   cd "${srcdir}"
-  curl -Lo Packages.gz "${_mirror}/dists/sid/main/binary-arm64/Packages.gz"
-  gzip -d Packages.gz
-  debver=$(cat Packages |grep "Package: linux-image-${_branch}-rockchip64" -A 10|grep Filename|cut -f2 -d'_'|sort -V -r|head -n 1)
-  debfile=$(cat Packages |grep "Package: linux-image-${_branch}-rockchip64" -A 10|grep ${debver}|grep Filename|cut -f2 -d' ')
-  kerver=$(echo ${debfile}|cut -d'-' -f2|cut -f1 -d'/')
-  md5sum=$(cat Packages |grep "Package: linux-image-${_branch}-rockchip64" -A 16|grep ${debfile} -A 6|grep MD5sum | cut -f2 -d' ')
-  imagename=$(echo $debfile|cut -f5 -d'/')
-  
-  echo "${md5sum}  ${imagename}" > pkg.md5
-  echo "${kerver}_${debver}" > pkgver
-  
-  #download package
-  curl -Lo ${imagename} "${_mirror}/${debfile}"
-  md5sum -c pkg.md5 || exit -1
-  rm Packages pkg.md5
+  curl -fsSLo Packages.gz "${_mirror}/dists/sid/main/binary-arm64/Packages.gz"
+  gzip -df Packages.gz
+
+  local entry debver debfile sha256 imagename
+  entry="$(awk -v target="linux-image-${_branch}-rockchip64" '
+    BEGIN { RS=""; FS="\n" }
+    {
+      pkg=""; ver=""; file=""; sha=""
+      for (i=1; i<=NF; i++) {
+        line = $i
+        sub(/\r$/, "", line)
+        if (line ~ /^Package: /) { pkg = substr(line, 10) }
+        else if (line ~ /^Version: /) { ver = substr(line, 10) }
+        else if (line ~ /^Filename: /) { file = substr(line, 11) }
+        else if (line ~ /^SHA256: /) { sha = substr(line, 9) }
+      }
+      if (pkg == target && ver != "" && file != "" && sha != "") {
+        printf "%s\t%s\t%s\n", ver, file, sha
+      }
+    }
+  ' Packages | sort -t$'\t' -k1,1V | tail -n 1)"
+  if [[ -z "${entry}" ]]; then
+    echo "Failed to find package linux-image-${_branch}-rockchip64 in Packages" >&2
+    return 1
+  fi
+
+  IFS=$'\t' read -r debver debfile sha256 <<< "${entry}"
+  imagename="$(basename "${debfile}")"
+
+  # download and verify package
+  curl -fsSLo "${imagename}" "${_mirror}/${debfile}"
+  printf '%s  %s\n' "${sha256}" "${imagename}" | sha256sum -c -
+  rm -f Packages
 
   # extract the prebuilt kernel files
   ar xf "${imagename}"
-  tar -xf data.tar.xz
-  rm ${imagename} data.tar.xz debian-binary control.tar.xz
+  tar -xf data.tar.*
+  rm -f "${imagename}" data.tar.* control.tar.* debian-binary
+
+  local sysmaps sysmap krel kerver
+  shopt -s nullglob
+  sysmaps=(boot/System.map-*)
+  shopt -u nullglob
+  if [[ ${#sysmaps[@]} -ne 1 ]]; then
+    echo "Expected exactly one boot/System.map-*, found ${#sysmaps[@]}" >&2
+    return 1
+  fi
+  sysmap="$(basename "${sysmaps[0]}")"
+  krel="${sysmap#System.map-}"
+  kerver="${krel%-${_branch}-rockchip64}"
+
+  printf '%s\n' "${krel}" > krel
+  printf '%s_%s\n' "${kerver}" "${debver}" > pkgver
 }
 
 pkgver() {
-  pkgver=$(cat ${srcdir}/pkgver)
-  printf "%s" ${pkgver//-/_}
+  local ver
+  ver="$(cat "${srcdir}/pkgver")"
+  printf "%s" "${ver//-/_}"
 }
 
 package() {
-  kerver=$(echo ${pkgver}|cut -f1 -d'_')
+  local krel
+  krel="$(cat "${srcdir}/krel")"
   cd "${srcdir}"
 
-  #install dtb file for Beikeyun P1
+  # install dtb files for Beikeyun P1
   install -D -m644 "${srcdir}/rk3328-beikeyun-1200mhz.dtb" "${pkgdir}/boot/rk3328-beikeyun-1200mhz.dtb"
   install -D -m644 "${srcdir}/rk3328-beikeyun-1296mhz.dtb" "${pkgdir}/boot/rk3328-beikeyun-1296mhz.dtb"
   install -D -m644 "${srcdir}/rk3328-beikeyun-1392mhz.dtb" "${pkgdir}/boot/rk3328-beikeyun-1392mhz.dtb"
   install -D -m644 "${srcdir}/rk3328-beikeyun-1512mhz.dtb" "${pkgdir}/boot/rk3328-beikeyun-1512mhz.dtb"
 
   # copy boot files
-  mv boot/* "${pkgdir}/boot/"
-  cd ${pkgdir}/boot
-  ln -sf `ls vmlinu*` Image
-  ln -sf /usr/lib/linux-image-${kerver}-${_branch}-rockchip64 dtb
-  ln -sf rk3328-beikeyun-1296mhz.dtb rk3328-beikeyun.dtb
-  cd "${srcdir}"
+  cp -a boot/. "${pkgdir}/boot/"
+  local vmlinuz_files
+  shopt -s nullglob
+  vmlinuz_files=("${pkgdir}"/boot/vmlinu*)
+  shopt -u nullglob
+  if [[ ${#vmlinuz_files[@]} -ne 1 ]]; then
+    echo "Expected exactly one vmlinu* in ${pkgdir}/boot, found ${#vmlinuz_files[@]}" >&2
+    return 1
+  fi
+  ln -sf "$(basename "${vmlinuz_files[0]}")" "${pkgdir}/boot/Image"
+  ln -sf "/usr/lib/linux-image-${krel}" "${pkgdir}/boot/dtb"
+  ln -sf "rk3328-beikeyun-1296mhz.dtb" "${pkgdir}/boot/rk3328-beikeyun.dtb"
 
-  # copy kernel files
-  mv usr lib "${pkgdir}/"
-  
-  # set correct depmod command for install
-  sed -e  "s/KERNEL_VERSION=.*/KERNEL_VERSION=${kerver}-${_branch}-rockchip64/g" -i "${startdir}/${pkgname}.install"
+  # copy kernel files (supports both UsrMerge and legacy /lib layouts)
+  mkdir -p "${pkgdir}/usr/lib"
+  if [[ -d "${srcdir}/usr" ]]; then
+    cp -a "${srcdir}/usr/." "${pkgdir}/usr/"
+  fi
+  if [[ -d "${srcdir}/lib" ]]; then
+    cp -a "${srcdir}/lib/." "${pkgdir}/usr/lib/"
+  fi
 
   # install mkinitcpio preset file for kernel
   install -D -m644 "${srcdir}/linux-aarch64.preset" "${pkgdir}/etc/mkinitcpio.d/${pkgname}.preset"
   sed \
     -e "1s|'linux.*'|'${pkgname}'|" \
-    -e "s|ALL_kver=.*|ALL_kver=\"${kerver}-${_branch}-rockchip64\"|" \
+    -e "s|ALL_kver=.*|ALL_kver=\"${krel}\"|" \
     -i "${pkgdir}/etc/mkinitcpio.d/${pkgname}.preset"
 
-  # install pacman hook for initramfs regeneration
+  # install pacman hooks
   install -D -m644 "${srcdir}/60-linux-aarch64.hook" "${pkgdir}/usr/share/libalpm/hooks/60-${pkgname}.hook"
   install -D -m644 "${srcdir}/90-linux-aarch64.hook" "${pkgdir}/usr/share/libalpm/hooks/90-${pkgname}.hook"
-  sed "s|%PKGNAME%|${pkgname}|g" -i "${pkgdir}/usr/share/libalpm/hooks/60-${pkgname}.hook"
-  sed "s|%PKGVER%|${kerver}-${_branch}-rockchip64|g" -i "${pkgdir}/usr/share/libalpm/hooks/60-${pkgname}.hook"
-  sed "s|%PKGNAME%|${pkgname}|g" -i "${pkgdir}/usr/share/libalpm/hooks/90-${pkgname}.hook"
-
-  cd "${pkgdir}"
-  # Now we call depmod...
-  depmod -b "${pkgdir}" -F "boot/System.map-${kerver}-${_branch}-rockchip64" "${kerver}-${_branch}-rockchip64"
-
-  # move module tree /lib -> /usr/lib
-  mv "${pkgdir}/lib/modules" "${pkgdir}/usr/lib/"
-  rm -rf "${pkgdir}/lib"
+  sed -e "s|%PKGNAME%|${pkgname}|g" -e "s|%PKGVER%|${krel}|g" -i "${pkgdir}/usr/share/libalpm/hooks/60-${pkgname}.hook"
+  sed -e "s|%PKGNAME%|${pkgname}|g" -i "${pkgdir}/usr/share/libalpm/hooks/90-${pkgname}.hook"
 }
-

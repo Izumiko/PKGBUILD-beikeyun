@@ -1,8 +1,6 @@
 # PKGBUILD Maintainer: Izumiko <yosoro@outlook.com>
 
-_mirror="https://mirrors.tuna.tsinghua.edu.cn/armbian"
-#_mirror="https://apt.armbian.com"
-#_mirror="https://beta.armbian.com"
+_mirror="${_mirror:-https://mirrors.tuna.tsinghua.edu.cn/armbian}"
 
 pkgdesc="Linux firmware from armbian."
 pkgname=linux-firmware-armbian
@@ -14,43 +12,67 @@ license=('GPL2')
 options=('!strip')
 makedepends=('curl')
 provides=("linux-firmware=${pkgver}")
-conflicts=('linux-firmware')
-
+conflicts=('linux-firmware' 'linux-firmware-amdgpu' 'linux-firmware-atheros'
+           'linux-firmware-broadcom' 'linux-firmware-cirrus' 'linux-firmware-intel'
+           'linux-firmware-mediatek' 'linux-firmware-nvidia' 'linux-firmware-other'
+           'linux-firmware-radeon' 'linux-firmware-realtek' 'linux-firmware-whence')
 
 prepare() {
   cd "${srcdir}"
-  
-  curl -Lo Packages.gz "${_mirror}/dists/sid/main/binary-arm64/Packages.gz"
-  gzip -d Packages.gz
-  debver=$(cat Packages |grep "Package: armbian-firmware$" -A 10|grep Filename|cut -f2 -d'_'|sort -V -r|head -n 1)
-  debfile=$(cat Packages |grep "Package: armbian-firmware$" -A 10|grep ${debver}|grep Filename|cut -f2 -d' ')
-  md5sum=$(cat Packages |grep "Package: armbian-firmware$" -A 16|grep ${debfile} -A 6|grep MD5sum | cut -f2 -d' ')
-  imagename=$(echo $debfile|cut -f5 -d'/')
-  
-  echo "${md5sum}  ${imagename}" > pkg.md5
-  echo "${debver}" > pkgver
-  
-  #download package
-  curl -Lo ${imagename} "${_mirror}/${debfile}"
-  md5sum -c pkg.md5 || exit -1
-  rm Packages pkg.md5
+  curl -fsSLo Packages.gz "${_mirror}/dists/sid/main/binary-arm64/Packages.gz"
+  gzip -df Packages.gz
 
-  # extract the prebuilt kernel files
+  local entry debver debfile sha256 imagename
+  entry="$(awk -v target="armbian-firmware" '
+    BEGIN { RS=""; FS="\n" }
+    {
+      pkg=""; ver=""; file=""; sha=""
+      for (i=1; i<=NF; i++) {
+        line = $i
+        sub(/\r$/, "", line)
+        if (line ~ /^Package: /) { pkg = substr(line, 10) }
+        else if (line ~ /^Version: /) { ver = substr(line, 10) }
+        else if (line ~ /^Filename: /) { file = substr(line, 11) }
+        else if (line ~ /^SHA256: /) { sha = substr(line, 9) }
+      }
+      if (pkg == target && ver != "" && file != "" && sha != "") {
+        printf "%s\t%s\t%s\n", ver, file, sha
+      }
+    }
+  ' Packages | sort -t$'\t' -k1,1V | tail -n 1)"
+  if [[ -z "${entry}" ]]; then
+    echo "Failed to find package armbian-firmware in Packages" >&2
+    return 1
+  fi
+
+  IFS=$'\t' read -r debver debfile sha256 <<< "${entry}"
+  imagename="$(basename "${debfile}")"
+
+  # download and verify package
+  curl -fsSLo "${imagename}" "${_mirror}/${debfile}"
+  printf '%s  %s\n' "${sha256}" "${imagename}" | sha256sum -c -
+  rm -f Packages
+
+  # extract the prebuilt firmware files
   ar xf "${imagename}"
-  tar -xf data.tar.xz
-  rm ${imagename} data.tar.xz debian-binary control.tar.xz
+  tar -xf data.tar.*
+  rm -f "${imagename}" data.tar.* control.tar.* debian-binary
+
+  printf '%s\n' "${debver}" > pkgver
 }
 
 pkgver() {
-  pkgver=$(cat ${srcdir}/pkgver)
-  printf "%s" ${pkgver//-/_}
+  local ver
+  ver="$(cat "${srcdir}/pkgver")"
+  printf "%s" "${ver//-/_}"
 }
 
 package() {
-  mkdir -p "${pkgdir}/usr"
-  cp -r "${srcdir}/lib" "${pkgdir}/usr/"
-
+  mkdir -p "${pkgdir}/usr/lib"
+  if [[ -d "${srcdir}/usr/lib" ]]; then
+    cp -a "${srcdir}/usr/lib/." "${pkgdir}/usr/lib/"
+  fi
+  if [[ -d "${srcdir}/lib" ]]; then
+    cp -a "${srcdir}/lib/." "${pkgdir}/usr/lib/"
+  fi
 }
-
-
-

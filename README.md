@@ -1,35 +1,44 @@
 # PKGBUILD-beikeyun
 
-## PKGBUILD scripts for archlinuxarm of beikeyun P1
+## PKGBUILD scripts for Arch Linux ARM on Beikeyun P1
 
-Linux is Rock64's edge version from Armbian.   
+- **Linux & Firmware**: Prebuilt `rockchip64` kernel (`edge` by default, or `current` via `_branch=current`) and firmware fetched from Armbian.
+- **U-Boot**: Self-compiled mainline U-Boot (`v2026.10`) from <https://github.com/Izumiko/uboot-beikeyun>.
+- **DTB**: Extracted from flippy's `dtb-rockchip-6.18.71-flippy-95+.tar.gz` (https://www.right.com.cn/forum/thread-4076037-1-1.html).
 
-DTB file is from flippy.   
-Related publishing pages:   
-https://www.right.com.cn/forum/thread-4076037-1-1.html
+### Build packages
 
-current version is extracted from `dtb-rockchip-6.18.71-flippy-95+.tar.gz`
-
-### Build instruction:
-
-0. Install base-devel: 
+0. Install prerequisites:
 ```shell
-# pacman -S base-devel pacman-contrib
+# pacman -S base-devel
 ```
 
-1. Build package:
+1. Build all packages with `./build.sh` (or build a single package as a non-root user):
 ```shell
-# su alarm
+# ./build.sh
+```
+Or manually per package:
+```shell
 $ cd <package directory>
-$ updpkgsums
 $ makepkg -Cf
 ```
-
-2. Install package:
+To build the `current` kernel branch instead of `edge`:
 ```shell
-# pacman -U <package name>.pkg.tar.xz
+$ cd linux-aarch64-beikeyun-p1
+$ _branch=current makepkg -Cf
 ```
 
-### Update instruction:
+2. Install built packages:
+```shell
+# pacman -U <package name>.pkg.tar.zst
+```
 
-Run step 1 above again, and you will get lastest packages.
+### Build disk image
+
+Supports both `aarch64` and `x86_64` hosts (`parted`, `losetup`, `mkfs.ext4`, `bsdtar`, `xz`, plus `qemu-aarch64-static` + `binfmt_misc` on non-aarch64 hosts):
+
+```shell
+# ./build-image/build-arch.sh release <ArchLinuxARM-aarch64-latest.tar.gz> <linuxpkg> <firmwarepkg> <ubootpkg>
+```
+
+Output `.img.xz` is written to `build-image/output/`. You can override image size in MiB via `ROOTSIZE` (default `2048`).
