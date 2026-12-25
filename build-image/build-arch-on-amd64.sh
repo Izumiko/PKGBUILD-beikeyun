@@ -35,6 +35,7 @@ func_generate() {
 	parted -s ${output}/${img_new} -- mkpart rootfs ext4 ${ROOTOFFSET}s -1
 	devname=`losetup -P -f --show ${output}/${img_new}`
 	mkfs.ext4 -q -m 2 ${devname}p1
+	#mkfs.f2fs -l Root_eMMC -O extra_attr,inode_checksum,sb_checksum,compression ${devname}p2
 
 	# mount rootfs
 	mkdir -p $rootfs_mount_point
@@ -78,26 +79,18 @@ func_generate() {
 	touch $rootfs_mount_point/.need_resize
 
 	#prepare uboot files
-	cp $rootfs_mount_point/boot/uboot.* ${tmpdir}/uboot.img
-	cp $rootfs_mount_point/boot/trust.* ${tmpdir}/trust.img
-	cp $rootfs_mount_point/boot/idbloader.* ${tmpdir}/idbloader.img
-	cp $rootfs_mount_point/boot/u-boot.itb ${tmpdir}/
+	cp $rootfs_mount_point/boot/idbloader.img ${tmpdir}/idbloader.img
+	cp $rootfs_mount_point/boot/u-boot.itb ${tmpdir}/u-boot.itb
 
 	# generate img
 	umount -R $rootfs_mount_point
 	echo "Generating release image"
-	if [[ -f ${tmpdir}/u-boot.itb ]]; then
-		dd if=${tmpdir}/idbloader.img of=${output}/${img_new} seek=64 conv=notrunc status=none > /dev/null 2>&1
-		dd if=${tmpdir}/u-boot.itb of=${output}/${img_new} seek=16384 conv=notrunc status=none > /dev/null 2>&1
+	if [[ -f ${tmpdir}/idbloader.img && -f ${tmpdir}/u-boot.itb ]]; then
+		dd if=${tmpdir}/idbloader.img of=${output}/${img_new} seek=64 conv=notrunc status=none
+		dd if=${tmpdir}/u-boot.itb of=${output}/${img_new} seek=16384 conv=notrunc status=none
 	else
-		if [[ -f ${tmpdir}/uboot.img ]]; then
-			dd if=${tmpdir}/idbloader.img of=${output}/${img_new} seek=64 conv=notrunc status=none > /dev/null 2>&1
-			dd if=${tmpdir}/uboot.img of=${output}/${img_new} seek=16384 conv=notrunc status=none > /dev/null 2>&1
-			dd if=${tmpdir}/trust.img of=${output}/${img_new} seek=24576 conv=notrunc status=none > /dev/null 2>&1
-		else
-			echo "Unsupported u-boot processing configuration!"
-			exit 1
-		fi
+		echo "Missing idbloader.img or u-boot.itb!"
+		exit 1
 	fi
 	sync
 	losetup -d ${devname}

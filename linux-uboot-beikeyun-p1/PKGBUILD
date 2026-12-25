@@ -1,14 +1,13 @@
 # PKGBUILD Maintainer: Izumiko <yosoro@outlook.com>
 
 pkgname=linux-uboot-beikeyun-p1-current
-pkgver=2022.07
+pkgver=2026.10
 pkgrel=1
 pkgdesc="U-Boot loader and files for Beikeyun P1. This is compiled from mainline U-Boot"
 arch=('aarch64')
 url="https://github.com/Izumiko/uboot-beikeyun"
 license=('GPL')
 options=('!strip')
-makedepends=('curl')
 optdepends=('uboot-tools')
 provides=("uboot-beikeyun-p1=${pkgver}")
 conflicts=('uboot-rock64' 'linux-uboot-beikeyun-p1' 'uboot-beikeyun-p1')
@@ -16,19 +15,16 @@ install=${pkgname}.install
 backup=('boot/extlinux/extlinux.conf')
 source=('linux-uboot-beikeyun-p1-current.install'
         'extlinux.conf'
-        'https://github.com/Izumiko/uboot-beikeyun/releases/download/v2022.07/uboot-v2022.07-miniloader.tar.gz')
-md5sums=('19fa4da50fb7811d95717a2d7455f320'
-         '7fa235732727a9872204eaaae515b719'
-         'f6029410fe45d5ee95d20284f5e054ab')
+        "https://github.com/Izumiko/uboot-beikeyun/releases/download/v${pkgver}/uboot-v${pkgver}.tar.gz")
+sha256sums=('d29d9d91d1654e268d26cea88ee2b40ebfea31d6a693db6b586a7b2ee47437ca'
+            'd186886b6de18ec2b0083888e437291a082b5ff3c409f81ee3f204e71a153f5b'
+            '1bc3ceeb3d92586967a756b1e0bcf33c8531a2a3fb34838d2bdba34e5cf8e544')
 
 package() {
   cd "${srcdir}"
   install -D -m644 "${srcdir}/idbloader.img" "${pkgdir}/boot/idbloader.img"
-  install -D -m644 "${srcdir}/uboot.img" "${pkgdir}/boot/uboot.img"
-  install -D -m644 "${srcdir}/trust.img" "${pkgdir}/boot/trust.img"
+  install -D -m644 "${srcdir}/u-boot.itb" "${pkgdir}/boot/u-boot.itb"
 
   # copy extlinux config
-  mkdir -p "${pkgdir}/boot/extlinux"
-  cp "${srcdir}/extlinux.conf" "${pkgdir}/boot/extlinux/"
+  install -D -m644 "${srcdir}/extlinux.conf" "${pkgdir}/boot/extlinux/extlinux.conf"
 }
-
