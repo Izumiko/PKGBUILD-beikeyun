@@ -1,26 +1,49 @@
 #!/bin/bash
+set -euo pipefail
 
-cd `dirname $0`
-chown -R alarm:alarm linux-aarch64-beikeyun-p1 linux-firmware-armbian linux-uboot-beikeyun-p1
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+BUILD_USER="${BUILD_USER:-alarm}"
 
-echo "Building Linux image...  "
-cd linux-aarch64-beikeyun-p1
-runuser -u alarm updpkgsums
-runuser -u alarm -- makepkg -Ccf
-mv *.tar.xz ../
-cd ..
-echo -e "done.\n\n"
+run_as_builder() {
+	if [[ "${EUID}" -eq 0 ]]; then
+		runuser -u "${BUILD_USER}" -- "$@"
+	else
+		"$@"
+	fi
+}
 
-echo "Building Linux Firmware...  "
-cd linux-firmware-armbian
-runuser -u alarm -- makepkg -Ccf
-mv *.tar.xz ../
-cd ..
-echo -e "done.\n\n"
+build_pkg() {
+	local pkg_dir="$1"
+	local label="$2"
+	local update_sums="${3:-0}"
 
-echo "Building U-Boot...  "
-cd linux-uboot-beikeyun-p1
-runuser -u alarm -- makepkg -Ccf
-mv *.tar.xz ../
-cd ..
-echo -e "done.\n\n"
+	echo "Building ${label}..."
+	(
+		cd "${ROOT}/${pkg_dir}"
+		if [[ "${update_sums}" -eq 1 ]]; then
+			run_as_builder updpkgsums
+		fi
+		run_as_builder makepkg -Ccf
+
+		shopt -s nullglob
+		local pkgs=(*.pkg.tar.*)
+		shopt -u nullglob
+		if [[ ${#pkgs[@]} -eq 0 ]]; then
+			echo "No package output produced in ${pkg_dir}" >&2
+			exit 1
+		fi
+		mv "${pkgs[@]}" "${ROOT}/"
+	)
+	printf 'done.\n\n'
+}
+
+if [[ "${EUID}" -eq 0 ]]; then
+	chown -R "${BUILD_USER}:${BUILD_USER}" \
+		"${ROOT}/linux-aarch64-beikeyun-p1" \
+		"${ROOT}/linux-firmware-armbian" \
+		"${ROOT}/linux-uboot-beikeyun-p1"
+fi
+
+build_pkg "linux-aarch64-beikeyun-p1" "Linux image" 1
+build_pkg "linux-firmware-armbian" "Linux Firmware" 0
+build_pkg "linux-uboot-beikeyun-p1" "U-Boot" 0

@@ -1,5 +1,5 @@
 [Unit]
-Description=filesystem resize
+Description=Resize root filesystem and initialize pacman keyring
 Before=basic.target
 After=sysinit.target local-fs.target
 DefaultDependencies=no
@@ -8,8 +8,8 @@ ConditionPathExists=/.need_resize
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/sbin/resizemmc.sh
-TimeoutStartSec=1min
+ExecStart=/usr/local/sbin/resizemmc.sh
+TimeoutStartSec=5min
 
 [Install]
 WantedBy=basic.target
